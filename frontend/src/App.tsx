@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 
@@ -128,12 +129,15 @@ function getSavedBookmarks(): number[] {
 
 function App() {
   const [edition, setEdition] = useState(getSavedEdition)
+
   const [language, setLanguage] = useState(() => {
     const savedEdition = getSavedEdition()
     return getSavedLanguage(savedEdition.language)
   })
+
   const [category, setCategory] = useState('All stories')
   const [search, setSearch] = useState('')
+  const [city, setCity] = useState('')
   const [bookmarks, setBookmarks] = useState(getSavedBookmarks)
   const [showBookmarks, setShowBookmarks] = useState(false)
   const [backendStatus, setBackendStatus] = useState('Checking...')
@@ -142,7 +146,22 @@ function App() {
   useEffect(() => {
     localStorage.setItem(stateStorageKey, edition.id)
   }, [edition])
-  
+
+  // Save selected language
+  useEffect(() => {
+    localStorage.setItem(languageStorageKey, language)
+  }, [language])
+
+  // Save bookmarks
+  useEffect(() => {
+    localStorage.setItem('namma-news.saved-stories', bookmarks.join(','))
+  }, [bookmarks])
+
+  // Update browser title
+  useEffect(() => {
+    document.title = `Hello ${edition.greeting} AI Newspaper`
+  }, [edition])
+
   // Check backend connection
   useEffect(() => {
     fetch('http://127.0.0.1:8000/health')
@@ -162,43 +181,43 @@ function App() {
       })
   }, [])
 
-  // Fetch news from backend
-
-  
-useEffect(() => {
-  fetch(`http://127.0.0.1:8000/news?city=${encodeURIComponent(edition.name)}`)
-    .then((response) => response.json())
-    .then((data) => {
-      setBackendNews(data.news)
-    })
-    .catch((error) => {
-      console.error('Error fetching news:', error)
-    })
-}, [edition])
-
-    
-
+  // Fetch news from backend when city, state or language changes
   useEffect(() => {
-    localStorage.setItem(languageStorageKey, language)
-  }, [language])
+    const selectedLocation = city.trim() || edition.name
 
-  useEffect(() => {
-    localStorage.setItem('namma-news.saved-stories', bookmarks.join(','))
-  }, [bookmarks])
-
-  useEffect(() => {
-    document.title = `Hello ${edition.greeting} AI Newspaper`
-  }, [edition])
+    fetch(
+      `http://127.0.0.1:8000/news?city=${encodeURIComponent(selectedLocation)}&language=${language}`
+    )
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Failed to fetch news')
+        }
+        return response.json()
+      })
+      .then((data) => {
+        setBackendNews(data.news ?? [])
+      })
+      .catch((error) => {
+        console.error('Error fetching news:', error)
+        setBackendNews([])
+      })
+  }, [edition, language, city])
 
   const visibleStories = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
 
     return stories.filter((story) => {
-      const matchesCategory = category === 'All stories' || story.category === category
+      const matchesCategory =
+        category === 'All stories' || story.category === category
+
       const matchesSearch =
         query.length === 0 ||
-        `${story.title} ${story.summary} ${story.category}`.toLocaleLowerCase().includes(query)
-      const matchesBookmarks = !showBookmarks || bookmarks.includes(story.id)
+        `${story.title} ${story.summary} ${story.category}`
+          .toLocaleLowerCase()
+          .includes(query)
+
+      const matchesBookmarks =
+        !showBookmarks || bookmarks.includes(story.id)
 
       return matchesCategory && matchesSearch && matchesBookmarks
     })
@@ -210,11 +229,14 @@ useEffect(() => {
 
     setEdition(nextEdition)
     setLanguage(nextEdition.language)
+    setCity('')
   }
 
   function toggleBookmark(id: number) {
     setBookmarks((current) =>
-      current.includes(id) ? current.filter((bookmark) => bookmark !== id) : [...current, id],
+      current.includes(id)
+        ? current.filter((bookmark) => bookmark !== id)
+        : [...current, id],
     )
   }
 
@@ -223,7 +245,9 @@ useEffect(() => {
       <div className="edition-note">
         <span>BACKEND: {backendStatus}</span>
         <span className="edition-note__dot" />
-        PHASE 1 PREVIEW <span className="edition-note__divider">/</span> SAMPLE STORIES
+        PHASE 1 PREVIEW
+        <span className="edition-note__divider">/</span>
+        SAMPLE STORIES
       </div>
 
       <header className="masthead">
@@ -231,10 +255,16 @@ useEffect(() => {
           <span className="brand__mark" aria-hidden="true">H</span>
           <span className="brand__word">HELLO<span>NEWS</span></span>
         </a>
+
         <nav className="main-nav" aria-label="Main navigation">
-          <a className="main-nav__link main-nav__link--active" href="#latest">The latest</a>
-          <a className="main-nav__link" href="#about">Our editions</a>
+          <a className="main-nav__link main-nav__link--active" href="#latest">
+            The latest
+          </a>
+          <a className="main-nav__link" href="#about">
+            Our editions
+          </a>
         </nav>
+
         <button
           className={`saved-button${showBookmarks ? ' saved-button--active' : ''}`}
           type="button"
@@ -243,9 +273,11 @@ useEffect(() => {
         >
           <span aria-hidden="true">♡</span>
           {showBookmarks ? 'All stories' : 'Saved'}
-          {bookmarks.length > 0 && <span className="saved-count">{bookmarks.length}</span>}
+          {bookmarks.length > 0 && (
+            <span className="saved-count">{bookmarks.length}</span>
+          )}
         </button>
-            </header>
+      </header>
 
       {backendNews.length > 0 && (
         <section className="backend-news">
@@ -259,28 +291,82 @@ useEffect(() => {
         </section>
       )}
 
+      {backendNews.length > 0 && (
+        <section className="backend-news" id="backend-latest">
+          <h2>Latest Local News</h2>
+
+          <div className="backend-news__grid">
+            {backendNews.map((news, index) => (
+              <article className="backend-news__card" key={index}>
+                {news.image && (
+                  <img
+                    src={news.image}
+                    alt={news.title}
+                    className="backend-news__image"
+                  />
+                )}
+
+                <div className="backend-news__content">
+                  <h3>{news.title}</h3>
+                  <p>{news.description}</p>
+
+                  <small>
+                    {news.source} · {news.time
+                      ? new Date(news.time).toLocaleDateString()
+                      : ''}
+                  </small>
+
+                  {news.url && (
+                    <a
+                      href={news.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Read full story →
+                    </a>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="edition-bar" aria-label="Choose your edition">
         <div className="edition-bar__intro">
-  <span className="eyebrow">YOUR LOCAL EDITION</span>
-  <span className="edition-location">{edition.name}, India</span>
-</div>
+          <span className="eyebrow">YOUR LOCAL EDITION</span>
+          <span className="edition-location">{edition.name}, India</span>
+        </div>
+
         <div className="edition-controls">
           <label className="select-control">
             <span className="sr-only">Choose a state</span>
-            <select value={edition.id} onChange={(event) => changeEdition(event.target.value)}>
+            <select
+              value={edition.id}
+              onChange={(event) => changeEdition(event.target.value)}
+            >
               {editions.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
               ))}
             </select>
             <span className="select-chevron" aria-hidden="true">⌄</span>
           </label>
+
           <span className="control-divider" aria-hidden="true" />
+
           <label className="select-control select-control--language">
             <span className="sr-only">Choose your language</span>
             <span className="language-icon" aria-hidden="true">文</span>
-            <select value={language} onChange={(event) => setLanguage(event.target.value)}>
+            <select
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+            >
               {languages.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
               ))}
             </select>
             <span className="select-chevron" aria-hidden="true">⌄</span>
@@ -291,15 +377,33 @@ useEffect(() => {
       <section className="welcome" id="top">
         <div className="welcome__copy">
           <span className="eyebrow">YOUR CITY. YOUR LANGUAGE. YOUR NEWS.</span>
-          <h1>Hello {edition.greeting}<br /><span>AI Newspaper</span></h1>
-          <p>A little closer to home. Stories from {edition.name}, made for you.</p>
+          <h1>
+            Hello {edition.greeting}
+            <br />
+            <span>AI Newspaper</span>
+          </h1>
+          <p>
+            A little closer to home. Stories from {city.trim() || edition.name},
+            made for you.
+          </p>
         </div>
+
+        <div className="city-search">
+          <input
+            type="text"
+            placeholder="Enter your city (e.g. Guntur)"
+            value={city}
+            onChange={(event) => setCity(event.target.value)}
+          />
+        </div>
+
         <div className="welcome__art" aria-hidden="true">
           <div className="sun" />
           <div className="welcome__hill welcome__hill--back" />
           <div className="welcome__hill welcome__hill--front" />
           <div className="welcome__window">H</div>
         </div>
+
         <div className="welcome__issue">
           <span className="welcome__issue-label">THE LOCAL PAPER</span>
           <span>Curious about your corner of the world.</span>
@@ -312,6 +416,7 @@ useEffect(() => {
             <span className="eyebrow">A FRESH PERSPECTIVE</span>
             <h2>{showBookmarks ? 'Your saved stories' : 'The local read'}</h2>
           </div>
+
           <label className="search-box">
             <span className="search-icon" aria-hidden="true">⌕</span>
             <span className="sr-only">Search sample stories</span>
@@ -339,26 +444,36 @@ useEffect(() => {
               </button>
             ))}
           </div>
-          <span className="story-count">{visibleStories.length} STORIES</span>
+
+          <span className="story-count">
+            {visibleStories.length} STORIES
+          </span>
         </div>
 
         {visibleStories.length > 0 ? (
           <div className="story-grid">
             {visibleStories.map((story, index) => (
-              <article className={`story-card${index === 0 ? ' story-card--featured' : ''}`} key={story.id}>
+              <article
+                className={`story-card${index === 0 ? ' story-card--featured' : ''}`}
+                key={story.id}
+              >
                 <div className={`story-art ${story.visual}`} aria-hidden="true">
                   <span className="story-art__label">A LOCAL LENS</span>
                   <span className="story-art__shape" />
                 </div>
+
                 <div className="story-card__body">
                   <div className="story-card__meta">
                     <span>{story.category}</span>
                     <span>{story.time}</span>
                   </div>
+
                   <h3>{story.title}</h3>
                   <p>{story.summary}</p>
+
                   <div className="story-card__footer">
                     <span className="sample-label">SAMPLE</span>
+
                     <button
                       className={`bookmark-button${bookmarks.includes(story.id) ? ' bookmark-button--active' : ''}`}
                       type="button"
@@ -366,7 +481,9 @@ useEffect(() => {
                       aria-pressed={bookmarks.includes(story.id)}
                       onClick={() => toggleBookmark(story.id)}
                     >
-                      {bookmarks.includes(story.id) ? '♥ Saved' : '♡ Save story'}
+                      {bookmarks.includes(story.id)
+                        ? '♥ Saved'
+                        : '♡ Save story'}
                     </button>
                   </div>
                 </div>
@@ -377,7 +494,12 @@ useEffect(() => {
           <div className="empty-state">
             <span className="empty-state__icon" aria-hidden="true">✳</span>
             <h3>No stories found</h3>
-            <p>{showBookmarks ? 'Save a story to find it here.' : 'Try another search or category.'}</p>
+            <p>
+              {showBookmarks
+                ? 'Save a story to find it here.'
+                : 'Try another search or category.'}
+            </p>
+
             {(showBookmarks || search || category !== 'All stories') && (
               <button
                 className="text-button"
@@ -396,8 +518,12 @@ useEffect(() => {
       </section>
 
       <footer className="page-footer" id="about">
-        <span>HELLO<span className="page-footer__brand">NEWS</span> · {edition.name} EDITION</span>
-        <span>Sample content only. Real local news arrives in Phase 3.</span>
+        <span>
+          HELLO<span className="page-footer__brand">NEWS</span> · {edition.name} EDITION
+        </span>
+        <span>
+          Sample content only. Real local news arrives in Phase 3.
+        </span>
       </footer>
     </main>
   )
