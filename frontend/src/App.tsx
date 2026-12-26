@@ -136,10 +136,47 @@ function App() {
   const [search, setSearch] = useState('')
   const [bookmarks, setBookmarks] = useState(getSavedBookmarks)
   const [showBookmarks, setShowBookmarks] = useState(false)
+  const [backendStatus, setBackendStatus] = useState('Checking...')
+  const [backendNews, setBackendNews] = useState<any[]>([])
 
   useEffect(() => {
     localStorage.setItem(stateStorageKey, edition.id)
   }, [edition])
+  
+  // Check backend connection
+  useEffect(() => {
+    fetch('http://127.0.0.1:8000/health')
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Backend request failed')
+        }
+        return response.json()
+      })
+      .then((data) => {
+        setBackendStatus(
+          data.status === 'healthy' ? 'Connected' : 'Not connected'
+        )
+      })
+      .catch(() => {
+        setBackendStatus('Not connected')
+      })
+  }, [])
+
+  // Fetch news from backend
+
+  
+useEffect(() => {
+  fetch(`http://127.0.0.1:8000/news?city=${encodeURIComponent(edition.name)}`)
+    .then((response) => response.json())
+    .then((data) => {
+      setBackendNews(data.news)
+    })
+    .catch((error) => {
+      console.error('Error fetching news:', error)
+    })
+}, [edition])
+
+    
 
   useEffect(() => {
     localStorage.setItem(languageStorageKey, language)
@@ -184,6 +221,7 @@ function App() {
   return (
     <main className="newspaper">
       <div className="edition-note">
+        <span>BACKEND: {backendStatus}</span>
         <span className="edition-note__dot" />
         PHASE 1 PREVIEW <span className="edition-note__divider">/</span> SAMPLE STORIES
       </div>
@@ -207,13 +245,25 @@ function App() {
           {showBookmarks ? 'All stories' : 'Saved'}
           {bookmarks.length > 0 && <span className="saved-count">{bookmarks.length}</span>}
         </button>
-      </header>
+            </header>
+
+      {backendNews.length > 0 && (
+        <section className="backend-news">
+          <h2>News from Backend</h2>
+          {backendNews.map((news, index) => (
+            <article key={index}>
+              <h3>{news.title}</h3>
+              <p>{news.description}</p>
+            </article>
+          ))}
+        </section>
+      )}
 
       <section className="edition-bar" aria-label="Choose your edition">
         <div className="edition-bar__intro">
-          <span className="eyebrow">YOUR LOCAL EDITION</span>
-          <span className="edition-location">{edition.name}, India</span>
-        </div>
+  <span className="eyebrow">YOUR LOCAL EDITION</span>
+  <span className="edition-location">{edition.name}, India</span>
+</div>
         <div className="edition-controls">
           <label className="select-control">
             <span className="sr-only">Choose a state</span>
